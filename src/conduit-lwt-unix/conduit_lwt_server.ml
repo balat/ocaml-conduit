@@ -44,7 +44,14 @@ let connected () = incr active
 
 let disconnected () =
   decr active;
-  Lwt_condition.broadcast cond ()
+  (* Nobody waits on [cond] unless a limit was set with [set_max_active], so
+     the broadcast is skipped otherwise. Besides a useless wake-up, this avoids
+     touching [cond] from every Lwt loop: [cond] is created at module
+     initialisation, so with one Lwt loop per domain it belongs to the main
+     domain's loop, and a broadcast from another loop would wake its waiters
+     from the wrong domain. A limit with several loops would need more than
+     this (a condition per loop, an atomic count). *)
+  if !maxactive <> None then Lwt_condition.broadcast cond ()
 
 let rec throttle () =
   match !maxactive with
